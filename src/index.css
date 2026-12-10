@@ -1,0 +1,152 @@
+body {
+  margin: 0;
+  padding: 0;
+  background-color: #f0f2f5;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  color: #222;
+}
+
+/* Griglia e celle del calendario */
+.fc table {
+  border-collapse: collapse;
+  width: 100%;
+  background-color: #ffffff;
+}
+
+.fc th {
+  background-color: #f8fafc;
+  color: #004a99;
+  font-weight: 600;
+  padding: 10px 4px;
+  border: 1px solid #d1d5db;
+  text-transform: capitalize;
+}
+
+.fc td {
+  border: 1px solid #d1d5db;
+  padding: 4px;
+  vertical-align: top;
+}
+
+.fc-daygrid-day-frame {
+  min-height: 95px;
+}
+
+.fc-daygrid-day-number {
+  font-weight: 500;
+  color: #374151;
+  padding: 4px 6px;
+  text-decoration: none;
+}
+
+/* Evidenziazione del giorno corrente */
+.fc-day-today {
+  background-color: #eff6ff !important;
+}
+
+/* Stile degli eventi nel calendario */
+.fc-event {
+  background-color: #004a99 !important;
+  color: #ffffff !important;
+  border: none !important;
+  padding: 3px 6px;
+  border-radius: 4px;
+  font-size: 0.85rem;
+  margin-bottom: 2px;
+  cursor: pointer;
+  display: block;
+}
+
+.fc-event:hover {
+  opacity: 0.9;
+}
+
+/* Barra superiore e pulsanti di FullCalendar */
+.fc-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px !important;
+}
+
+.fc-toolbar-title {
+  font-size: 1.35rem !important;
+  color: #004a99;
+  text-transform: capitalize;
+}
+
+.fc-button {
+  background-color: #004a99 !important;
+  color: #ffffff !important;
+  border: 1px solid #003b7a !important;
+  padding: 6px 12px !important;
+  border-radius: 4px !important;
+  cursor: pointer;
+  font-size: 0.9rem !important;
+  text-transform: capitalize;
+}
+
+.fc-button:hover {
+  background-color: #003875 !important;
+}
+
+.fc-button-active {
+  background-color: #002652 !important;
+  font-weight: bold;
+}
+
+/* Celle della griglia in FullCalendar v7 */
+[role="gridcell"],
+[role="columnheader"] {
+  border: 1px solid #d1d5db !important;
+  padding: 6px !important;
+}
+
+[role="columnheader"] {
+  background-color: #f8fafc;
+  color: #004a99;
+}
+
+/* Riquadro colorato per gli eventi in FullCalendar v7 */
+[role="gridcell"] a {
+  display: block;
+  background-color: #004a99;
+  color: #ffffff !important;
+  padding: 4px 6px;
+  border-radius: 4px;
+  font-size: 0.85rem;
+  margin-top: 4px;
+  text-decoration: none;
+}
+
+/* Barra comandi di FullCalendar */
+.fc-header-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fc-header-toolbar button {
+  background-color: #004a99;
+  color: #ffffff;
+  border: none;
+  padding: 6px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.fc-header-toolbar button:disabled {
+  background-color: #93c5fd;
+  cursor: default;
+}
+
+td[data-date] {
+  border: 1px solid #d1d5db !important;
+  padding: 4px !important;
+  vertical-align: top;
+}
