@@ -1,9 +1,5 @@
-const CACHE_NAME = 'belluzzi-calendar-v2';
-const APP_SHELL = [
-  '/',
-  '/index.html',
-  '/manifest.json'
-];
+const CACHE_NAME = 'belluzzi-calendar-v3';
+const APP_SHELL = ['/', '/index.html', '/manifest.json', '/favicon.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -30,7 +26,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Pagine HTML: prima rete, fallback offline
+  // Navigazione SPA: network-first con fallback offline su index.html
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
@@ -46,17 +42,16 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Asset statici interni (JS, CSS, icone): cache-first con salvataggio dinamico
+  // Asset statici interni (JS/CSS con hash Vite): network-first per evitare bundle obsoleti dopo deploy
   event.respondWith(
-    caches.match(request).then((cached) => {
-      if (cached) return cached;
-      return fetch(request).then((response) => {
+    fetch(request)
+      .then((response) => {
         if (response && response.ok && response.type === 'basic') {
           const copy = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
         }
         return response;
-      });
-    })
+      })
+      .catch(() => caches.match(request))
   );
 });

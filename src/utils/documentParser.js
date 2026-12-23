@@ -2,7 +2,6 @@ import * as pdfjsLib from 'pdfjs-dist';
 import mammoth from 'mammoth';
 import Tesseract from 'tesseract.js';
 
-// Configura il worker di pdf.js usando la versione installata in locale
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
   'pdfjs-dist/build/pdf.worker.min.mjs',
   import.meta.url
@@ -23,14 +22,39 @@ const MONTHS_IT = {
   dicembre: '12'
 };
 
-/**
- * 1. ESTRAZIONE TESTO GREZZO IN BASE AL FORMATO (PDF, DOCX, IMMAGINI)
- */
+export function getLocalDateString(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+async function ocrPdfPages(pdf, maxPages = 5) {
+  const pagesToProcess = Math.min(pdf.numPages, maxPages);
+  let ocrText = '';
+
+  for (let i = 1; i <= pagesToProcess; i++) {
+    const page = await pdf.getPage(i);
+    const viewport = page.getViewport({ scale: 2.0 });
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    canvas.width = viewport.width;
+    canvas.height = viewport.height;
+
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    const {
+      data: { text }
+    } = await Tesseract.recognize(canvas, 'ita');
+    ocrText += `${text}\n`;
+  }
+
+  return ocrText;
+}
+
 export async function extractRawText(file) {
   const fileType = file.type || '';
   const fileName = file.name.toLowerCase();
 
-  // Caso A: File PDF
   if (fileType === 'application/pdf' || fileName.endsWith('.pdf')) {
     const arrayBuffer = await file.arrayBuffer();
     const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
@@ -39,25 +63,27 @@ export async function extractRawText(file) {
     for (let i = 1; i <= pdf.numPages; i++) {
       const page = await pdf.getPage(i);
       const textContent = await page.getTextContent();
-      fullText += textContent.items.map((item) => item.str).join(' ') + '\n';
+      fullText += `${textContent.items.map((item) => item.str).join(' ')}\n`;
+    }
+
+    if (!fullText.trim()) {
+      fullText = await ocrPdfPages(pdf);
     }
 
     if (!fullText.trim()) {
       throw new Error(
-        'Questo PDF non contiene testo selezionabile (probabilmente è una scansione). Caricalo come immagine PNG/JPG per usare l’OCR.'
+        'Impossibile estrarre testo dal PDF (né selezionabile né tramite OCR).'
       );
     }
     return fullText;
   }
 
-  // Caso B: File Word (.docx)
   if (fileName.endsWith('.docx')) {
     const arrayBuffer = await file.arrayBuffer();
     const result = await mammoth.extractRawText({ arrayBuffer });
     return result.value;
   }
 
-  // Caso C: Immagini (.png, .jpg, .jpeg) -> OCR classico con Tesseract
   if (fileType.startsWith('image/')) {
     const {
       data: { text }
@@ -68,44 +94,87 @@ export async function extractRawText(file) {
   throw new Error('Formato file non supportato. Usa PDF, DOCX, PNG o JPG.');
 }
 
-/**
- * Estrae la data più probabile dell'evento (evitando la data di emissione in testata)
- */
-function extractBestDate(text) {
-  const currentYear = new Date().getFullYear();
+function parseDateToken(dayStr, monthStr, yearStr, fallbackYear) {
+  const day = String(parseInt(dayStr, 10)).padStart(2, '0');
+  const month = /^\d+$/.test(monthStr)
+    ? String(parseInt(monthStr, 10)).padStart(2, '0')
+    : MONTHS_IT[monthStr.toLowerCase()];
+  if (!month) return null;
+  const year = yearStr || String(fallbackYear);
+  return `${year}-${month}-${day}`;
+}
 
-  // Cerca prima nel corpo (dopo "Oggetto:" o dopo "Si comunica/informa") se presente
+function extractDateRange(text) {
+  const fallbackYear = new Date().getFullYear();
   const bodySplit = text.split(/(?:si comunica|si informa|si avvisa|convocaz)/i);
   const searchPool = bodySplit.length > 1 ? bodySplit.slice(1).join(' ') : text;
 
-  const findDateIn = (str) => {
-    // 1. Formato numerico: 15/01/2027, 15-01-2027, 15.01.2027
-    const numMatch = str.match(/\b(0?[1-9]|[12]\d|3[01])[\/\-.](0?[1-9]|1[0-2])[\/\-.](20\d{2})\b/);
-    if (numMatch) {
-      const [, day, month, year] = numMatch;
-      return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+  const findIn = (str) => {
+    const monthsPattern = Object.keys(MONTHS_IT).join('|');
+
+    // Intervallo testuale: "dal 10 al 12 febbraio 2027" o "dal 10 gennaio al 12 gennaio 2027"
+    const rangeTxtRegex = new RegExp(
+      `\\bdal(?:l['’])?\\s+(0?[1-9]|[12]\\d|3[01])(?:\\s+(${monthsPattern}))?(?:\\s+(20\\d{2}))?\\s+al(?:l['’])?\\s+(0?[1-9]|[12]\\d|3[01])\\s+(${monthsPattern})(?:\\s+(20\\d{2}))?\\b`,
+      'i'
+    );
+    const rangeTxtMatch = str.match(rangeTxtRegex);
+    if (rangeTxtMatch) {
+      const [, d1, m1, y1, d2, m2, y2] = rangeTxtMatch;
+      const yearEnd = y2 || y1 || fallbackYear;
+      const yearStart = y1 || yearEnd;
+      const monthEnd = m2;
+      const monthStart = m1 || monthEnd;
+      const start = parseDateToken(d1, monthStart, yearStart, fallbackYear);
+      const end = parseDateToken(d2, monthEnd, yearEnd, fallbackYear);
+      if (start && end) return { start, end };
     }
 
-    // 2. Formato testuale italiano: "15 gennaio 2027" o "20 gennaio"
-    const monthsPattern = Object.keys(MONTHS_IT).join('|');
-    const txtRegex = new RegExp(`\\b(0?[1-9]|[12]\\d|3[01])\\s+(${monthsPattern})(?:\\s+(20\\d{2}))?\\b`, 'i');
+    // Intervallo numerico: "dal 10/02/2027 al 12/02/2027"
+    const rangeNumMatch = str.match(
+      /\bdal\s+(0?[1-9]|[12]\d|3[01])[\/\-.](0?[1-9]|1[0-2])[\/\-.](20\d{2})\s+al\s+(0?[1-9]|[12]\d|3[01])[\/\-.](0?[1-9]|1[0-2])[\/\-.](20\d{2})\b/i
+    );
+    if (rangeNumMatch) {
+      const [, d1, m1, y1, d2, m2, y2] = rangeNumMatch;
+      return {
+        start: parseDateToken(d1, m1, y1, fallbackYear),
+        end: parseDateToken(d2, m2, y2, fallbackYear)
+      };
+    }
+
+    // Singola data numerica
+    const numMatch = str.match(
+      /\b(0?[1-9]|[12]\d|3[01])[\/\-.](0?[1-9]|1[0-2])[\/\-.](20\d{2})\b/
+    );
+    if (numMatch) {
+      const [, d, m, y] = numMatch;
+      const date = parseDateToken(d, m, y, fallbackYear);
+      return { start: date, end: date };
+    }
+
+    // Singola data testuale
+    const txtRegex = new RegExp(
+      `\\b(0?[1-9]|[12]\\d|3[01])\\s+(${monthsPattern})(?:\\s+(20\\d{2}))?\\b`,
+      'i'
+    );
     const txtMatch = str.match(txtRegex);
     if (txtMatch) {
-      const [, day, monthName, year] = txtMatch;
-      const month = MONTHS_IT[monthName.toLowerCase()];
-      const resolvedYear = year || String(currentYear);
-      return `${resolvedYear}-${month}-${day.padStart(2, '0')}`;
+      const [, d, m, y] = txtMatch;
+      const date = parseDateToken(d, m, y, fallbackYear);
+      return { start: date, end: date };
     }
 
     return null;
   };
 
-  return findDateIn(searchPool) || findDateIn(text) || new Date().toISOString().split('T')[0];
+  return (
+    findIn(searchPool) ||
+    findIn(text) || {
+      start: getLocalDateString(),
+      end: getLocalDateString()
+    }
+  );
 }
 
-/**
- * 2. PARSING DETERMINISTICO TRAMITE REGEX (NO-AI)
- */
 export function parseCircularData(rawText) {
   const lines = rawText
     .split(/\r?\n/)
@@ -113,10 +182,8 @@ export function parseCircularData(rawText) {
     .filter(Boolean);
   const cleanText = rawText.replace(/\s+/g, ' ').trim();
 
-  // 1. Data
-  const formattedDate = extractBestDate(cleanText);
+  const { start: startDate, end: endDate } = extractDateRange(cleanText);
 
-  // 2. Fascia oraria (es. "dalle ore 14:30 alle ore 16:30" o "ore 09.00 - 11.00")
   const timeRangeRegex =
     /(?:dalle\s+ore|dalle|ore)\s*([01]?\d|2[0-3])[:.]([0-5]\d)(?:\s*(?:alle(?:\s+ore)?|-|–)\s*([01]?\d|2[0-3])[:.]([0-5]\d))?/i;
   const timeMatch = cleanText.match(timeRangeRegex);
@@ -132,7 +199,7 @@ export function parseCircularData(rawText) {
     startTime = `${String(startH).padStart(2, '0')}:${startM}`;
 
     if (timeMatch[3] && timeMatch[4]) {
-      endTime = `${timeMatch[3].padStart(2, '0')}:${timeMatch[4]}`;
+      endTime = `${String(parseInt(timeMatch[3], 10)).padStart(2, '0')}:${timeMatch[4]}`;
     } else if (startH >= 23) {
       endTime = '23:59';
     } else {
@@ -140,14 +207,13 @@ export function parseCircularData(rawText) {
     }
   }
 
-  // 3. Oggetto / Titolo (con fallback sulla prima riga significativa)
   const subjectRegex =
     /Oggetto:\s*(.+?)(?=\s*(?:Si comunica|Si informa|Si avvisa|Vista|Il Dirigente|Classi|Rimini|$))/i;
   const subjectMatch = cleanText.match(subjectRegex);
-  const fallbackTitle = lines.find((l) => l.length > 5 && l.length < 120) || 'Nuova Circolare Scolastica';
+  const fallbackTitle =
+    lines.find((l) => l.length > 5 && l.length < 120) || 'Nuova Circolare Scolastica';
   const title = subjectMatch ? subjectMatch[1].trim() : fallbackTitle;
 
-  // 4. Destinatari (priorità alle formule di intestazione)
   const headerSlice = cleanText.slice(0, 350);
   const headerDocenti = /(?:ai|a tutti i)\s+docenti/i.test(headerSlice);
   const headerStudenti = /(?:agli\s+studenti|agli\s+alunni|alle\s+classi)/i.test(headerSlice);
@@ -166,8 +232,8 @@ export function parseCircularData(rawText) {
 
   return {
     title,
-    start: allDay ? formattedDate : `${formattedDate}T${startTime}`,
-    end: allDay ? formattedDate : `${formattedDate}T${endTime}`,
+    start: allDay ? startDate : `${startDate}T${startTime}`,
+    end: allDay ? endDate : `${endDate}T${endTime}`,
     allDay,
     target,
     rawPreview: cleanText.slice(0, 300)
