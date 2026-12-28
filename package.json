@@ -7,12 +7,18 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "vendor": "node scripts/copia-vendor.js",
+    "predev": "npm run vendor",
+    "prebuild": "npm run vendor",
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "@fullcalendar/react": "^7.1.5",
+    "@tesseract.js-data/ita": "^1.0.0",
     "mammoth": "^1.13.1",
     "pdfjs-dist": "^6.5.438",
+    "postal-mime": "^4.3.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tesseract.js": "^7.0.0"
