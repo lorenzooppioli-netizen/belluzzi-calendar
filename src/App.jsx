@@ -1,743 +1,365 @@
+import { useEffect, useState } from 'react';
+import Calendario from './components/Calendario.jsx';
+import Circolari from './components/Circolari.jsx';
+import FinestraImpegno from './components/FinestraImpegno.jsx';
+import Lavagna from './components/Lavagna.jsx';
+import Importa from './components/Importa.jsx';
+import Verifica from './components/Verifica.jsx';
+import { eliminaCircolare, leggiCircolari, salvaCircolare } from './utils/archivio.js';
+import { analizzaCircolare } from './utils/circularParser.js';
+import { dataLocale } from './utils/date.js';
+import { creaIcs } from './utils/ics.js';
 
+const CHIAVE_EVENTI = 'belluzzi_events';
 
-import React, { useState, useEffect, useMemo } from 'react';
-import FullCalendar from '@fullcalendar/react';
-import dayGridPlugin from '@fullcalendar/react/daygrid';
-import timeGridPlugin from '@fullcalendar/react/timegrid';
-import interactionPlugin from '@fullcalendar/react/interaction';
-import itLocale from '@fullcalendar/react/locales/it';
-import '@fullcalendar/react/skeleton.css';
-import { extractRawText, parseCircularData } from './utils/documentParser';
-
-const STORAGE_KEY = 'belluzzi_events';
-
-const COLOR_MAP = {
-  Docenti: '#004a99',
-  Studenti: '#2e7d32',
-  Tutti: '#d84315'
-};
-
-function getTodayDateString() {
-  return new Date().toISOString().split('T')[0];
+function leggiEventiSalvati() {
+  try {
+    const salvati = JSON.parse(localStorage.getItem(CHIAVE_EVENTI));
+    return Array.isArray(salvati) ? salvati : [];
+  } catch {
+    return [];
+  }
 }
 
-function createEmptyDraft(allDay = true) {
-  const today = getTodayDateString();
-  return {
-    title: '',
-    target: 'Tutti',
-    allDay,
-    start: allDay ? today : `${today}T08:00`,
-    end: allDay ? today : `${today}T09:00`,
-    rawPreview: ''
-  };
-}
-
-// FullCalendar tratta `end` come esclusiva per gli eventi `allDay` multi-giorno
-function toFullCalendarEvent(ev) {
-  const target = ev.extendedProps?.target || 'Tutti';
-  const backgroundColor = ev.backgroundColor || COLOR_MAP[target] || '#004a99';
-
-  if (!ev.allDay) {
-    return { ...ev, backgroundColor };
-  }
-
-  const startDate = String(ev.start || '').slice(0, 10);
-  const endDate = String(ev.end || ev.start || '').slice(0, 10);
-
-  if (!startDate || !endDate || endDate <= startDate) {
-    return { ...ev, backgroundColor };
-  }
-
-  const [y, m, d] = endDate.split('-').map(Number);
-  const nextDay = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().split('T')[0];
-
-  return {
-    ...ev,
-    end: nextDay,
-    backgroundColor
-  };
+// Legge (una volta sola) ciò che il service worker ha ricevuto dal menu "Condividi" del telefono
+async function prendiCondiviso() {
+  const cache = await caches.open('belluzzi-condivisi');
+  const risposta = await cache.match('/condiviso');
+  if (!risposta) return null;
+  await cache.delete('/condiviso');
+  const nome = risposta.headers.get('X-Nome-File');
+  if (!nome) return { testo: await risposta.text() };
+  return { file: new File([await risposta.blob()], decodeURIComponent(nome), { type: risposta.headers.get('Content-Type') }) };
 }
 
 export default function App() {
-  const [events, setEvents] = useState(() => {
+  const [eventi, setEventi] = useState(leggiEventiSalvati);
+  const [circolari, setCircolari] = useState([]);
+  const [scheda, setScheda] = useState('calendario');
+  const [filtro, setFiltro] = useState('Tutti');
+  const [ricerca, setRicerca] = useState('');
+
+  const [lettura, setLettura] = useState(''); // messaggio di avanzamento, vuoto se non si sta leggendo
+  const [analisi, setAnalisi] = useState(null); // dati estratti in attesa di conferma
+  const [giorno, setGiorno] = useState(null); // giorno da mostrare nel calendario
+  const [inModifica, setInModifica] = useState(null); // { impegno, nuovo }
+  const [circolareAperta, setCircolareAperta] = useState(null);
+  const [avviso, setAvviso] = useState(null); // { testo, errore }
+  const [installa, setInstalla] = useState(null);
+
+  const mostraErrore = (testo) => setAvviso({ testo, errore: true });
+
+  const aggiornaEventi = (nuovi) => {
+    setEventi(nuovi);
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (!saved) return [];
-      const parsed = JSON.parse(saved);
-      return Array.isArray(parsed) ? parsed : [];
+      localStorage.setItem(CHIAVE_EVENTI, JSON.stringify(nuovi));
     } catch {
-      return [];
+      mostraErrore('Impossibile salvare: lo spazio del browser è pieno o non disponibile.');
     }
-  });
+  };
 
-  const [filter, setFilter] = useState('Tutti');
-  const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
-  const [draftEvent, setDraftEvent] = useState(null);
-  const [showRawText, setShowRawText] = useState(false);
+  // ---------- Importazione ----------
 
-  // Pannello testo mail / comunicazione
-  const [showMailBox, setShowMailBox] = useState(false);
-  const [mailText, setMailText] = useState('');
+  const importaTesto = (testo, opzioni = {}) => {
+    setAvviso(null);
+    const risultato = analizzaCircolare(testo, opzioni);
+    if (opzioni.impegni) {
+      risultato.impegni = opzioni.impegni;
+      risultato.oggetto = opzioni.file.name.replace(/\.[^.]+$/, '');
+    }
+    if (circolari.some((c) => c.testo === risultato.testo)) {
+      setAvviso({ testo: 'Attenzione: questa circolare è già in archivio.', errore: true });
+    }
+    setAnalisi({ ...risultato, file: opzioni.file ?? null, chiave: crypto.randomUUID() });
+  };
 
-  // Modale dettaglio / modifica evento esistente
-  const [selectedEventId, setSelectedEventId] = useState(null);
-  const [editForm, setEditForm] = useState(null);
+  const importaFile = async (file) => {
+    setAvviso(null);
+    setAnalisi(null);
+    setLettura('Lettura del file…');
+    try {
+      // Le librerie di lettura sono pesanti: si caricano solo quando servono
+      const { estraiTesto } = await import('./utils/extractText.js');
+      const { testo, ...opzioni } = await estraiTesto(file, setLettura);
+      importaTesto(testo, { ...opzioni, file });
+    } catch (err) {
+      console.error(err);
+      mostraErrore(`Non riesco a leggere “${file.name}”. ${err?.message ?? ''}`);
+    } finally {
+      setLettura('');
+    }
+  };
+
+  const salvaAnalisi = async (dati) => {
+    const circolare = {
+      id: crypto.randomUUID(),
+      numero: dati.numero.trim(),
+      oggetto: dati.oggetto.trim(),
+      target: dati.target,
+      data: dati.dataEmissione,
+      testo: dati.testo,
+      file: dati.file
+    };
+    try {
+      await salvaCircolare(circolare);
+    } catch (err) {
+      console.error(err);
+      mostraErrore('Impossibile archiviare la circolare: lo spazio del browser è pieno o non disponibile.');
+      return;
+    }
+    // Chiede al browser di non cancellare i dati quando lo spazio scarseggia
+    navigator.storage?.persist?.();
+
+    setCircolari((prec) => [...prec, circolare]);
+    aggiornaEventi([
+      ...eventi,
+      ...dati.impegni.map((e) => ({
+        id: e.id,
+        title: e.title.trim(),
+        start: e.start,
+        end: e.end,
+        allDay: e.allDay,
+        extendedProps: { target: e.target, location: e.location.trim(), circolareId: circolare.id }
+      }))
+    ]);
+    setAnalisi(null);
+    if (dati.impegni.length) setGiorno(dati.impegni.map((e) => e.start).sort()[0].slice(0, 10));
+    setAvviso({
+      testo: dati.impegni.length
+        ? `Circolare archiviata, ${dati.impegni.length === 1 ? '1 impegno aggiunto' : `${dati.impegni.length} impegni aggiunti`} al calendario.`
+        : 'Circolare archiviata.'
+    });
+  };
+
+  // ---------- Avvio ----------
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
-    } catch {
-      setErrorMsg('Impossibile salvare in localStorage (spazio browser pieno o non disponibile).');
-    }
-  }, [events]);
+    leggiCircolari().then(setCircolari, () => mostraErrore('L’archivio delle circolari non è disponibile in questo browser.'));
 
-  const handleAllDayToggle = (checked) => {
-    setDraftEvent((prev) => {
-      if (!prev) return prev;
-      const baseStart = String(prev.start || getTodayDateString()).slice(0, 10);
-      const baseEnd = String(prev.end || baseStart).slice(0, 10);
-      return {
-        ...prev,
-        allDay: checked,
-        start: checked ? baseStart : `${baseStart}T08:00`,
-        end: checked ? baseEnd : `${baseEnd}T09:00`
-      };
-    });
-  };
-
-  const handleFileUpload = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setLoading(true);
-    setErrorMsg('');
-    setShowRawText(false);
-
-    try {
-      const rawText = await extractRawText(file);
-      const parsed = parseCircularData(rawText);
-      setDraftEvent(parsed);
-    } catch (err) {
-      setErrorMsg('Errore nella lettura del file: ' + err.message);
-    } finally {
-      setLoading(false);
-      e.target.value = '';
-    }
-  };
-
-  const handleParseMailText = (e) => {
-    e.preventDefault();
-    if (!mailText.trim()) return;
-    setErrorMsg('');
-    setShowRawText(false);
-    const parsed = parseCircularData(mailText);
-    setDraftEvent(parsed);
-    setShowMailBox(false);
-  };
-
-  const handleConfirmEvent = (e) => {
-    e.preventDefault();
-    if (!draftEvent.title.trim()) return;
-
-    const cleanTitle = draftEvent.title.trim();
-    const newEvent = {
-      id: Date.now().toString(),
-      title: cleanTitle,
-      start: draftEvent.start,
-      end: draftEvent.end || draftEvent.start,
-      allDay: Boolean(draftEvent.allDay),
-      backgroundColor: COLOR_MAP[draftEvent.target] || '#004a99',
-      extendedProps: { target: draftEvent.target }
+    const proponiInstallazione = (e) => {
+      e.preventDefault();
+      setInstalla(e);
     };
+    window.addEventListener('beforeinstallprompt', proponiInstallazione);
 
-    setEvents((prev) => [...prev, newEvent]);
-    setDraftEvent(null);
-    setMailText('');
-  };
+    if (new URLSearchParams(location.search).has('condiviso')) {
+      history.replaceState(null, '', '/');
+      prendiCondiviso().then((c) => {
+        if (c?.file) importaFile(c.file);
+        else if (c?.testo) importaTesto(c.testo);
+      });
+    }
 
-  const handleOpenEventModal = (info) => {
-    const original = events.find((ev) => ev.id === info.event.id);
-    if (!original) return;
+    // Con calma, dopo l'avvio: prepara la lettura delle foto senza rete
+    const attesa = setTimeout(() => {
+      import('./utils/ocr.js').then((ocr) => ocr.preparaOcrOffline()).catch(() => {});
+    }, 8000);
 
-    setSelectedEventId(original.id);
-    setEditForm({
-      title: original.title,
-      target: original.extendedProps?.target || 'Tutti',
-      allDay: Boolean(original.allDay),
-      start: original.start,
-      end: original.end || original.start
+    return () => {
+      window.removeEventListener('beforeinstallprompt', proponiInstallazione);
+      clearTimeout(attesa);
+    };
+    // Solo al primo avvio
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ---------- Impegni e circolari ----------
+
+  const nuovoImpegno = (inizio = dataLocale()) => {
+    const conOrario = inizio.length > 10;
+    const fine = conOrario ? `${inizio.slice(0, 11)}${String(Math.min(Number(inizio.slice(11, 13)) + 1, 23)).padStart(2, '0')}${inizio.slice(13)}` : inizio;
+    setInModifica({
+      nuovo: true,
+      impegno: { id: crypto.randomUUID(), title: '', start: inizio, end: fine, allDay: !conOrario, extendedProps: { target: 'Tutti' } }
     });
   };
 
-  const handleSaveEdit = (e) => {
-    e.preventDefault();
-    if (!selectedEventId || !editForm?.title.trim()) return;
-
-    setEvents((prev) =>
-      prev.map((ev) => {
-        if (ev.id !== selectedEventId) return ev;
-        const cleanTitle = editForm.title.trim();
-        return {
-          ...ev,
-          title: cleanTitle,
-          start: editForm.start,
-          end: editForm.end || editForm.start,
-          allDay: Boolean(editForm.allDay),
-          backgroundColor: COLOR_MAP[editForm.target] || '#004a99',
-          extendedProps: { ...ev.extendedProps, target: editForm.target }
-        };
-      })
-    );
-
-    setSelectedEventId(null);
-    setEditForm(null);
+  const salvaImpegno = (impegno) => {
+    aggiornaEventi(inModifica.nuovo ? [...eventi, impegno] : eventi.map((ev) => (ev.id === impegno.id ? impegno : ev)));
+    setInModifica(null);
   };
 
-  const handleDeleteSelectedEvent = () => {
-    if (!selectedEventId) return;
-    setEvents((prev) => prev.filter((ev) => ev.id !== selectedEventId));
-    setSelectedEventId(null);
-    setEditForm(null);
+  const eliminaImpegno = () => {
+    aggiornaEventi(eventi.filter((ev) => ev.id !== inModifica.impegno.id));
+    setInModifica(null);
   };
 
-  const calendarEvents = useMemo(() => {
-    return events
-      .filter((ev) =>
-        filter === 'Tutti'
-          ? true
-          : ev.extendedProps?.target === filter || ev.extendedProps?.target === 'Tutti'
-      )
-      .map(toFullCalendarEvent);
-  }, [events, filter]);
+  const rimuoviCircolare = async (circolare, quantiImpegni) => {
+    const domanda = quantiImpegni
+      ? `Eliminare la circolare e i suoi impegni nel calendario (${quantiImpegni})?`
+      : 'Eliminare la circolare?';
+    if (!window.confirm(domanda)) return;
+    try {
+      await eliminaCircolare(circolare.id);
+    } catch {
+      mostraErrore('Impossibile eliminare la circolare.');
+      return;
+    }
+    setCircolari((prec) => prec.filter((c) => c.id !== circolare.id));
+    aggiornaEventi(eventi.filter((ev) => ev.extendedProps?.circolareId !== circolare.id));
+  };
+
+  const apriCircolareDi = (impegno) => {
+    setInModifica(null);
+    setFiltro('Tutti');
+    setRicerca('');
+    setCircolareAperta(impegno.extendedProps.circolareId);
+    setScheda('circolari');
+  };
+
+  // ---------- Filtri ----------
+
+  const cercato = ricerca.trim().toLowerCase();
+  const perDestinatari = (target) => filtro === 'Tutti' || target === filtro || target === 'Tutti';
+  const visibile = (target, ...testi) =>
+    perDestinatari(target) &&
+    (!cercato || testi.some((t) => t?.toLowerCase().includes(cercato)));
+
+  const eventiVisibili = eventi.filter((ev) =>
+    visibile(ev.extendedProps?.target ?? 'Tutti', ev.title, ev.extendedProps?.location)
+  );
+  const circolariVisibili = circolari
+    .filter((c) => visibile(c.target, c.oggetto, c.testo, c.numero && `n. ${c.numero}`))
+    .sort((a, b) => b.data.localeCompare(a.data));
+
+  const esporta = () => {
+    const url = URL.createObjectURL(new Blob([creaIcs(eventiVisibili)], { type: 'text/calendar' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'impegni-belluzzi.ics';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
 
   return (
-    <div
-      style={{
-        maxWidth: '1100px',
-        margin: '0 auto',
-        padding: '20px',
-        backgroundColor: '#fff',
-        color: '#222',
-        minHeight: '100vh'
-      }}
-    >
-      <header
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          borderBottom: '2px solid #004a99',
-          paddingBottom: '12px',
-          marginBottom: '20px',
-          flexWrap: 'wrap',
-          gap: '12px'
-        }}
-      >
+    <div className="pagina">
+      <header className="testata">
+        <img src="/favicon.svg" alt="" width="48" height="48" />
         <div>
-          <h1 style={{ margin: 0, color: '#004a99', fontSize: '1.6rem' }}>
-            Istituto “Belluzzi da Vinci”
-          </h1>
-          <p style={{ margin: 0, color: '#555', fontSize: '0.95rem' }}>
-            Portale Circolari & Calendario Impegni (PWA — No AI)
-          </p>
+          <h1>Belluzzi da Vinci</h1>
+          <p>Circolari e calendario degli impegni</p>
         </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            onClick={() => {
-              setDraftEvent(createEmptyDraft(true));
-              setShowRawText(false);
-            }}
-            style={{
-              background: '#004a99',
-              color: '#fff',
-              border: 'none',
-              padding: '7px 12px',
-              borderRadius: '4px',
-              cursor: 'pointer',
-              fontWeight: 'bold'
-            }}
-          >
-            + Nuovo evento
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowMailBox((prev) => !prev)}
-            style={{
-              background: '#eef4fb',
-              color: '#004a99',
-              border: '1px solid #004a99',
-              padding: '7px 12px',
-              borderRadius: '4px',
-              cursor: 'pointer',
-              fontWeight: '600'
-            }}
-          >
-            Incolla testo mail
-          </button>
-
-          <div>
-            <label htmlFor="filter-select" style={{ marginRight: '6px', fontWeight: 'bold' }}>
-              Filtra:
-            </label>
-            <select
-              id="filter-select"
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-              style={{ padding: '6px 10px', borderRadius: '4px', border: '1px solid #ccc' }}
+        <div className="testata-azioni">
+          {installa && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                installa.prompt();
+                setInstalla(null);
+              }}
             >
-              <option value="Tutti">Tutti gli impegni</option>
-              <option value="Docenti">Solo Docenti</option>
-              <option value="Studenti">Solo Studenti</option>
-            </select>
-          </div>
+              Installa l’app
+            </button>
+          )}
+          <button type="button" className="btn btn-primario" onClick={() => nuovoImpegno()}>
+            + Nuovo impegno
+          </button>
         </div>
       </header>
 
-      {errorMsg && (
-        <div
-          role="alert"
-          style={{
-            background: '#fdecea',
-            color: '#9f1239',
-            border: '1px solid #f5c2c7',
-            padding: '10px 14px',
-            borderRadius: '6px',
-            marginBottom: '16px'
-          }}
-        >
-          {errorMsg}
+      {avviso && (
+        <div role={avviso.errore ? 'alert' : 'status'} className={`avviso ${avviso.errore ? 'avviso-errore' : ''}`}>
+          {avviso.testo}
+          <button type="button" className="btn-testo" onClick={() => setAvviso(null)}>
+            Chiudi
+          </button>
         </div>
       )}
 
-      {/* INCOLLA TESTO MAIL / COMUNICAZIONE */}
-      {showMailBox && (
-        <form
-          onSubmit={handleParseMailText}
-          style={{
-            background: '#f8fafc',
-            padding: '15px',
-            borderRadius: '8px',
-            marginBottom: '18px',
-            border: '1px solid #cbd5e1'
-          }}
-        >
-          <h3 style={{ marginTop: 0, color: '#004a99', fontSize: '1.05rem' }}>
-            Estrai impegno da testo mail o avviso
-          </h3>
-          <textarea
-            rows={4}
-            placeholder="Incolla qui il testo della mail ricevuta da docenti, alunni o segreteria..."
-            value={mailText}
-            onChange={(e) => setMailText(e.target.value)}
-            style={{
-              width: '100%',
-              padding: '8px',
-              borderRadius: '4px',
-              border: '1px solid #cbd5e1',
-              boxSizing: 'border-box',
-              fontFamily: 'inherit'
-            }}
+      {analisi ? (
+        <Verifica key={analisi.chiave} analisi={analisi} onSalva={salvaAnalisi} onAnnulla={() => setAnalisi(null)} />
+      ) : (
+        <div className="apertura">
+          <Lavagna
+            eventi={eventi.filter((ev) => perDestinatari(ev.extendedProps?.target ?? 'Tutti'))}
+            onImpegno={(impegno) => setInModifica({ impegno })}
           />
-          <div style={{ marginTop: '10px', display: 'flex', gap: '10px' }}>
-            <button
-              type="submit"
-              style={{
-                background: '#004a99',
-                color: '#fff',
-                border: 'none',
-                padding: '7px 14px',
-                borderRadius: '4px',
-                cursor: 'pointer',
-                fontWeight: 'bold'
-              }}
-            >
-              Analizza testo (RegEx)
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowMailBox(false)}
-              style={{
-                padding: '7px 14px',
-                borderRadius: '4px',
-                border: '1px solid #ccc',
-                background: '#fff',
-                cursor: 'pointer'
-              }}
-            >
-              Chiudi
-            </button>
-          </div>
-        </form>
+          <Importa messaggio={lettura} onFile={importaFile} onTesto={importaTesto} />
+        </div>
       )}
 
-      {/* SEZIONE UPLOAD CIRCOLARI */}
-      <section
-        style={{
-          background: '#f4f7fa',
-          padding: '15px',
-          borderRadius: '8px',
-          marginBottom: '20px',
-          border: '1px solid #dce4ec'
-        }}
-      >
-        <h3 style={{ marginTop: 0, color: '#004a99' }}>Importa Circolare (PDF, DOCX, PNG/JPG)</h3>
+      <div className="barra">
+        <nav className="schede" aria-label="Sezioni">
+          {[
+            ['calendario', 'Calendario'],
+            ['circolari', `Circolari (${circolari.length})`]
+          ].map(([id, nome]) => (
+            <button key={id} type="button" aria-current={scheda === id ? 'page' : undefined} onClick={() => setScheda(id)}>
+              {nome}
+            </button>
+          ))}
+        </nav>
         <input
-          type="file"
-          accept=".pdf,.docx,.png,.jpg,.jpeg"
-          onChange={handleFileUpload}
-          disabled={loading}
+          type="search"
+          aria-label="Cerca"
+          placeholder={scheda === 'calendario' ? 'Cerca, es. 3B o collegio' : 'Cerca nelle circolari'}
+          value={ricerca}
+          onChange={(e) => setRicerca(e.target.value)}
         />
-        {loading && (
-          <p style={{ color: '#004a99', fontWeight: 'bold', marginBottom: 0 }}>
-            Estrazione testo / OCR e analisi RegEx in corso...
-          </p>
-        )}
-
-        {/* MODULO DI CONFERMA DATI ESTRATTI */}
-        {draftEvent && (
-          <form
-            onSubmit={handleConfirmEvent}
-            style={{
-              marginTop: '15px',
-              background: '#fff',
-              padding: '15px',
-              border: '1px solid #ccc',
-              borderRadius: '6px'
-            }}
+        <fieldset className="filtro">
+          <legend className="solo-lettori">Mostra impegni per</legend>
+          {['Tutti', 'Docenti', 'Studenti'].map((nome) => (
+            <label key={nome} className={`filtro-${nome.toLowerCase()}`}>
+              <input
+                type="radio"
+                name="filtro"
+                className="solo-lettori"
+                checked={filtro === nome}
+                onChange={() => setFiltro(nome)}
+              />
+              {nome}
+            </label>
+          ))}
+        </fieldset>
+        {scheda === 'calendario' && (
+          <button
+            type="button"
+            className="btn"
+            disabled={eventiVisibili.length === 0}
+            title="Scarica gli impegni visibili in un file per Google Calendar, Outlook o Apple"
+            onClick={esporta}
           >
-            <h4 style={{ marginTop: 0 }}>Verifica dati impegno (Parser Deterministico):</h4>
-
-            <div
-              style={{
-                display: 'grid',
-                gap: '12px',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))'
-              }}
-            >
-              <div>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 'bold' }}>
-                  Oggetto / Titolo:
-                </label>
-                <input
-                  type="text"
-                  value={draftEvent.title}
-                  onChange={(e) => setDraftEvent({ ...draftEvent, title: e.target.value })}
-                  style={{ width: '100%', padding: '6px', boxSizing: 'border-box' }}
-                  required
-                />
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 'bold' }}>
-                  Destinatari:
-                </label>
-                <select
-                  value={draftEvent.target}
-                  onChange={(e) => setDraftEvent({ ...draftEvent, target: e.target.value })}
-                  style={{ width: '100%', padding: '6px', boxSizing: 'border-box' }}
-                >
-                  <option value="Tutti">Tutti</option>
-                  <option value="Docenti">Docenti</option>
-                  <option value="Studenti">Studenti</option>
-                </select>
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 'bold' }}>
-                  Inizio:
-                </label>
-                <input
-                  type={draftEvent.allDay ? 'date' : 'datetime-local'}
-                  value={draftEvent.start}
-                  onChange={(e) => setDraftEvent({ ...draftEvent, start: e.target.value })}
-                  style={{ width: '100%', padding: '6px', boxSizing: 'border-box' }}
-                  required
-                />
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 'bold' }}>
-                  Fine:
-                </label>
-                <input
-                  type={draftEvent.allDay ? 'date' : 'datetime-local'}
-                  value={draftEvent.end}
-                  onChange={(e) => setDraftEvent({ ...draftEvent, end: e.target.value })}
-                  style={{ width: '100%', padding: '6px', boxSizing: 'border-box' }}
-                  required
-                />
-              </div>
-            </div>
-
-            <div style={{ marginTop: '10px', display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.9rem' }}>
-                <input
-                  type="checkbox"
-                  checked={Boolean(draftEvent.allDay)}
-                  onChange={(e) => handleAllDayToggle(e.target.checked)}
-                />
-                Tutto il giorno
-              </label>
-
-              {draftEvent.rawPreview && (
-                <button
-                  type="button"
-                  onClick={() => setShowRawText((prev) => !prev)}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: '#004a99',
-                    textDecoration: 'underline',
-                    cursor: 'pointer',
-                    padding: 0,
-                    fontSize: '0.85rem'
-                  }}
-                >
-                  {showRawText ? 'Nascondi anteprima testo estratto' : 'Mostra anteprima testo estratto'}
-                </button>
-              )}
-            </div>
-
-            {showRawText && draftEvent.rawPreview && (
-              <pre
-                style={{
-                  marginTop: '10px',
-                  padding: '10px',
-                  background: '#f8fafc',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: '4px',
-                  fontSize: '0.8rem',
-                  whiteSpace: 'pre-wrap',
-                  maxHeight: '140px',
-                  overflowY: 'auto'
-                }}
-              >
-                {draftEvent.rawPreview}
-              </pre>
-            )}
-
-            <div style={{ marginTop: '14px' }}>
-              <button
-                type="submit"
-                style={{
-                  background: '#004a99',
-                  color: '#fff',
-                  border: 'none',
-                  padding: '8px 16px',
-                  borderRadius: '4px',
-                  cursor: 'pointer',
-                  marginRight: '10px',
-                  fontWeight: 'bold'
-                }}
-              >
-                Pubblica nel Calendario
-              </button>
-              <button
-                type="button"
-                onClick={() => setDraftEvent(null)}
-                style={{
-                  padding: '8px 16px',
-                  borderRadius: '4px',
-                  border: '1px solid #ccc',
-                  background: '#fff',
-                  cursor: 'pointer'
-                }}
-              >
-                Annulla
-              </button>
-            </div>
-          </form>
+            Esporta .ics
+          </button>
         )}
-      </section>
+      </div>
 
-      {/* CALENDARIO INTERATTIVO */}
-      <FullCalendar
-        plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
-        initialView="dayGridMonth"
-        locale={itLocale}
-        headerToolbar={{
-          left: 'prev,next today',
-          center: 'title',
-          right: 'dayGridMonth,timeGridWeek,timeGridDay'
-        }}
-        events={calendarEvents}
-        eventContent={(arg) => {
-          const target = arg.event.extendedProps?.target || 'Tutti';
-          return (
-            <div
-              style={{
-                backgroundColor: arg.event.backgroundColor || COLOR_MAP[target] || '#004a99',
-                color: '#ffffff',
-                padding: '4px 6px',
-                borderRadius: '4px',
-                fontSize: '0.82rem',
-                fontWeight: '500',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'normal',
-                cursor: 'pointer'
-              }}
-            >
-              {arg.timeText && <b>{arg.timeText} </b>}
-              <span>[{target}] {arg.event.title}</span>
-            </div>
-          );
-        }}
-        eventClick={handleOpenEventModal}
-        height="auto"
-      />
+      <main>
+        {scheda === 'calendario' ? (
+          <Calendario
+            eventi={eventiVisibili}
+            giorno={giorno}
+            onImpegno={(id) => setInModifica({ impegno: eventi.find((ev) => ev.id === id) })}
+            onGiorno={nuovoImpegno}
+          />
+        ) : (
+          <Circolari
+            circolari={circolariVisibili}
+            eventi={eventi}
+            filtrate={circolari.length > 0}
+            aperta={circolareAperta}
+            onApri={(aperta, id) => setCircolareAperta((prec) => aperta ?? (prec === id ? null : prec))}
+            onImpegno={(impegno) => setInModifica({ impegno })}
+            onElimina={rimuoviCircolare}
+          />
+        )}
+      </main>
 
-      {/* MODALE DETTAGLIO / MODIFICA / ELIMINAZIONE EVENTO */}
-      {editForm && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(0, 0, 0, 0.45)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '16px',
-            zIndex: 1000
-          }}
-        >
-          <form
-            onSubmit={handleSaveEdit}
-            style={{
-              background: '#fff',
-              color: '#222',
-              padding: '20px',
-              borderRadius: '8px',
-              width: '100%',
-              maxWidth: '480px',
-              boxShadow: '0 10px 30px rgba(0,0,0,0.2)'
-            }}
-          >
-            <h3 style={{ marginTop: 0, color: '#004a99' }}>Dettagli e modifica impegno</h3>
-
-            <div style={{ display: 'grid', gap: '10px' }}>
-              <div>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 'bold' }}>
-                  Titolo:
-                </label>
-                <input
-                  type="text"
-                  value={editForm.title}
-                  onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
-                  style={{ width: '100%', padding: '6px', boxSizing: 'border-box' }}
-                  required
-                />
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 'bold' }}>
-                  Destinatari:
-                </label>
-                <select
-                  value={editForm.target}
-                  onChange={(e) => setEditForm({ ...editForm, target: e.target.value })}
-                  style={{ width: '100%', padding: '6px', boxSizing: 'border-box' }}
-                >
-                  <option value="Tutti">Tutti</option>
-                  <option value="Docenti">Docenti</option>
-                  <option value="Studenti">Studenti</option>
-                </select>
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 'bold' }}>
-                  Inizio:
-                </label>
-                <input
-                  type={editForm.allDay ? 'date' : 'datetime-local'}
-                  value={editForm.start}
-                  onChange={(e) => setEditForm({ ...editForm, start: e.target.value })}
-                  style={{ width: '100%', padding: '6px', boxSizing: 'border-box' }}
-                  required
-                />
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 'bold' }}>
-                  Fine:
-                </label>
-                <input
-                  type={editForm.allDay ? 'date' : 'datetime-local'}
-                  value={editForm.end}
-                  onChange={(e) => setEditForm({ ...editForm, end: e.target.value })}
-                  style={{ width: '100%', padding: '6px', boxSizing: 'border-box' }}
-                  required
-                />
-              </div>
-            </div>
-
-            <div
-              style={{
-                marginTop: '16px',
-                display: 'flex',
-                justifyContent: 'space-between',
-                gap: '8px',
-                flexWrap: 'wrap'
-              }}
-            >
-              <button
-                type="button"
-                onClick={handleDeleteSelectedEvent}
-                style={{
-                  background: '#b91c1c',
-                  color: '#fff',
-                  border: 'none',
-                  padding: '8px 12px',
-                  borderRadius: '4px',
-                  cursor: 'pointer',
-                  fontWeight: 'bold'
-                }}
-              >
-                Elimina
-              </button>
-
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedEventId(null);
-                    setEditForm(null);
-                  }}
-                  style={{
-                    padding: '8px 12px',
-                    borderRadius: '4px',
-                    border: '1px solid #ccc',
-                    background: '#fff',
-                    cursor: 'pointer'
-                  }}
-                >
-                  Chiudi
-                </button>
-                <button
-                  type="submit"
-                  style={{
-                    background: '#004a99',
-                    color: '#fff',
-                    border: 'none',
-                    padding: '8px 14px',
-                    borderRadius: '4px',
-                    cursor: 'pointer',
-                    fontWeight: 'bold'
-                  }}
-                >
-                  Salva modifiche
-                </button>
-              </div>
-            </div>
-          </form>
-        </div>
+      {inModifica && (
+        <FinestraImpegno
+          key={inModifica.impegno.id}
+          impegno={inModifica.impegno}
+          nuovo={inModifica.nuovo}
+          onSalva={salvaImpegno}
+          onElimina={eliminaImpegno}
+          onApriCircolare={
+            circolari.some((c) => c.id === inModifica.impegno.extendedProps?.circolareId)
+              ? () => apriCircolareDi(inModifica.impegno)
+              : undefined
+          }
+          onChiudi={() => setInModifica(null)}
+        />
       )}
     </div>
   );
