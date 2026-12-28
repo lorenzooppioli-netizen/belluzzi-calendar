@@ -14,10 +14,21 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_APP)
-      .then((cache) => cache.addAll(FILE_APP))
+      .then((cache) => Promise.all(FILE_APP.map((file) => scarica(cache, file))))
       .then(() => self.skipWaiting())
   );
 });
+
+// Un errore di rete momentaneo su un solo file farebbe fallire tutta l'installazione: si riprova
+async function scarica(cache, file, tentativi = 4) {
+  try {
+    await cache.add(new Request(file, { cache: 'no-cache' }));
+  } catch (err) {
+    if (tentativi <= 1) throw err;
+    await new Promise((fatto) => setTimeout(fatto, 1500));
+    await scarica(cache, file, tentativi - 1);
+  }
+}
 
 self.addEventListener('activate', (event) => {
   const daTenere = [CACHE_APP, CACHE_VENDOR, CACHE_CONDIVISI];

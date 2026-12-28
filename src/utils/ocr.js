@@ -4,21 +4,21 @@
 import { createWorker, OEM } from 'tesseract.js';
 
 const LINGUA_URL = '/vendor/tesseract/ita.traineddata.gz';
-let workerPromise = null;
+let workerPromise = null; // motore della lettura in corso
 
-function apriOcr() {
-  workerPromise ??= createWorker('ita', OEM.LSTM_ONLY, {
+function creaMotore() {
+  return createWorker('ita', OEM.LSTM_ONLY, {
     workerPath: '/vendor/tesseract/worker.min.js',
     corePath: '/vendor/tesseract',
     langPath: '/vendor/tesseract',
     workerBlobURL: false,
     cacheMethod: 'none' // alla cache pensa il service worker
   });
-  return workerPromise;
 }
 
 export async function leggiImmagine(immagine) {
-  const worker = await apriOcr();
+  workerPromise ??= creaMotore();
+  const worker = await workerPromise;
   const { data } = await worker.recognize(immagine);
   return data.text;
 }
@@ -36,6 +36,7 @@ export async function chiudiOcr() {
 export async function preparaOcrOffline() {
   if (!navigator.serviceWorker?.controller || navigator.connection?.saveData) return;
   if (await caches.match(LINGUA_URL, { ignoreVary: true })) return;
-  await apriOcr();
-  await chiudiOcr();
+  // Un motore separato: chiudere quello in uso bloccherebbe una lettura iniziata nel frattempo
+  const worker = await creaMotore();
+  await worker.terminate();
 }
