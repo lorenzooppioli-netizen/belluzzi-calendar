@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import Calendario from './components/Calendario.jsx';
 import Circolari from './components/Circolari.jsx';
 import FinestraImpegno from './components/FinestraImpegno.jsx';
+import Lavagna from './components/Lavagna.jsx';
 import Importa from './components/Importa.jsx';
 import Verifica from './components/Verifica.jsx';
 import { eliminaCircolare, leggiCircolari, salvaCircolare } from './utils/archivio.js';
@@ -209,8 +210,9 @@ export default function App() {
   // ---------- Filtri ----------
 
   const cercato = ricerca.trim().toLowerCase();
+  const perDestinatari = (target) => filtro === 'Tutti' || target === filtro || target === 'Tutti';
   const visibile = (target, ...testi) =>
-    (filtro === 'Tutti' || target === filtro || target === 'Tutti') &&
+    perDestinatari(target) &&
     (!cercato || testi.some((t) => t?.toLowerCase().includes(cercato)));
 
   const eventiVisibili = eventi.filter((ev) =>
@@ -232,8 +234,9 @@ export default function App() {
   return (
     <div className="pagina">
       <header className="testata">
+        <img src="/favicon.svg" alt="" width="48" height="48" />
         <div>
-          <h1>Istituto “Belluzzi da Vinci”</h1>
+          <h1>Belluzzi da Vinci</h1>
           <p>Circolari e calendario degli impegni</p>
         </div>
         <div className="testata-azioni">
@@ -267,7 +270,13 @@ export default function App() {
       {analisi ? (
         <Verifica key={analisi.chiave} analisi={analisi} onSalva={salvaAnalisi} onAnnulla={() => setAnalisi(null)} />
       ) : (
-        <Importa messaggio={lettura} onFile={importaFile} onTesto={importaTesto} />
+        <div className="apertura">
+          <Lavagna
+            eventi={eventi.filter((ev) => perDestinatari(ev.extendedProps?.target ?? 'Tutti'))}
+            onImpegno={(impegno) => setInModifica({ impegno })}
+          />
+          <Importa messaggio={lettura} onFile={importaFile} onTesto={importaTesto} />
+        </div>
       )}
 
       <div className="barra">
@@ -284,15 +293,25 @@ export default function App() {
         <input
           type="search"
           aria-label="Cerca"
-          placeholder={scheda === 'calendario' ? 'Cerca, es. 3B o collegio' : 'Cerca nel testo o per numero'}
+          placeholder={scheda === 'calendario' ? 'Cerca, es. 3B o collegio' : 'Cerca nelle circolari'}
           value={ricerca}
           onChange={(e) => setRicerca(e.target.value)}
         />
-        <select aria-label="Mostra impegni per" value={filtro} onChange={(e) => setFiltro(e.target.value)}>
-          <option value="Tutti">Docenti e studenti</option>
-          <option value="Docenti">Per i docenti</option>
-          <option value="Studenti">Per gli studenti</option>
-        </select>
+        <fieldset className="filtro">
+          <legend className="solo-lettori">Mostra impegni per</legend>
+          {['Tutti', 'Docenti', 'Studenti'].map((nome) => (
+            <label key={nome} className={`filtro-${nome.toLowerCase()}`}>
+              <input
+                type="radio"
+                name="filtro"
+                className="solo-lettori"
+                checked={filtro === nome}
+                onChange={() => setFiltro(nome)}
+              />
+              {nome}
+            </label>
+          ))}
+        </fieldset>
         {scheda === 'calendario' && (
           <button
             type="button"

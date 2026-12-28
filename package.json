@@ -14,6 +14,7 @@
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
+    "@fontsource/titillium-web": "^6.0.0",
     "@fullcalendar/react": "^7.1.5",
     "@tesseract.js-data/ita": "^1.0.0",
     "mammoth": "^1.13.1",

@@ -1,15 +1,58 @@
+/*
+  Materiali di scuola: la lavagna, il foglio a quadretti, la matita rossa e blu, l'evidenziatore.
+  Il giallo dell'evidenziatore segna sempre "guarda qui": oggi, la scheda attiva, le scadenze,
+  la data trovata nel testo.
+  Titillium è il carattere nato all'Accademia di Urbino e usato dai siti pubblici italiani.
+*/
 :root {
-  --blu: #004a99;
-  --blu-scuro: #003875;
-  --blu-chiaro: #eef4fb;
-  --testo: #1f2733;
-  --testo-tenue: #566173;
-  --bordo: #cdd7e3;
-  --rosso: #b91c1c;
+  --lavagna: #1c4a3e;
+  --lavagna-scura: #143a30;
+  --gesso: #f3f8f5;
+  --gesso-tenue: #b9d3c8;
+  --evidenziatore: #ffd93b;
 
-  color-scheme: light;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --docenti: #2446b8;
+  --studenti: #1f7a55;
+  --tutti: #c22f3d;
+
+  --foglio: #ffffff;
+  --sfondo: #eff3f8;
+  --quadretti: #d3e0ee;
+  --bordo: #c3cfdd;
+  --testo: #1b2430;
+  --testo-tenue: #55627a;
+  --link: #2446b8;
+  --errore: #b3202e;
+  --errore-sfondo: #fde8ea;
+  --ok-sfondo: #dcf0e6;
+  --ok: #14523a;
+
+  color-scheme: light dark;
+  font-family: 'Titillium Web', system-ui, sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.45;
   color: var(--testo);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --lavagna: #1f5346;
+    --lavagna-scura: #17443a;
+    --docenti: #4263d6;
+    --studenti: #25835d;
+    --tutti: #cb3f4c;
+    --foglio: #1a222d;
+    --sfondo: #11171f;
+    --quadretti: #28364a;
+    --bordo: #3a485c;
+    --testo: #e9eef5;
+    --testo-tenue: #a3b1c5;
+    --link: #a5b9ff;
+    --errore: #ffabb2;
+    --errore-sfondo: #43191f;
+    --ok-sfondo: #173c2e;
+    --ok: #b5e6cf;
+  }
 }
 
 *,
@@ -20,7 +63,7 @@
 
 body {
   margin: 0;
-  background: #fff;
+  background: var(--sfondo);
 }
 
 button,
@@ -32,7 +75,7 @@ textarea {
 }
 
 :focus-visible {
-  outline: 3px solid #f2b632;
+  outline: 3px solid var(--link);
   outline-offset: 2px;
 }
 
@@ -41,15 +84,29 @@ h2,
 h3,
 p {
   margin: 0;
+  line-height: 1.2;
+}
+
+p {
+  line-height: inherit;
+}
+
+.quadretti {
+  background-color: var(--foglio);
+  background-image:
+    linear-gradient(var(--quadretti) 1px, transparent 1px),
+    linear-gradient(90deg, var(--quadretti) 1px, transparent 1px);
+  background-size: 20px 20px;
+  background-position: -1px -1px;
 }
 
 .pagina {
-  max-width: 1100px;
+  max-width: 1240px;
   margin: 0 auto;
-  padding: 20px;
+  padding: 20px 24px 48px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+  gap: 20px;
 }
 
 /* ---------- Testata ---------- */
@@ -57,43 +114,231 @@ p {
 .testata {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding-bottom: 14px;
-  border-bottom: 2px solid var(--blu);
+}
+
+.testata img {
+  display: block;
 }
 
 .testata h1 {
-  color: var(--blu);
-  font-size: 1.5rem;
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 
 .testata p,
 .nota {
   color: var(--testo-tenue);
-  font-size: 0.95rem;
 }
 
 .testata-azioni {
   display: flex;
   gap: 8px;
+  margin-left: auto;
+}
+
+/* ---------- Apertura: lavagna e foglio per importare ---------- */
+
+.apertura {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  gap: 20px;
+}
+
+.lavagna {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 24px 44px;
+  min-height: 236px;
+  padding: 24px 32px;
+  border-radius: 4px;
+  /* La cornice della lavagna */
+  border: 6px solid var(--lavagna-scura);
+  background: var(--lavagna);
+  color: var(--gesso);
+}
+
+.lavagna :focus-visible {
+  outline-color: var(--evidenziatore);
+}
+
+.lavagna-oggi {
+  font-size: 1.15rem;
+  line-height: 1.3;
+}
+
+.lavagna-oggi strong {
+  font-size: 1.5rem;
+}
+
+.lavagna-numero {
+  display: block;
+  margin-left: -0.04em;
+  font-size: 8rem;
+  font-weight: 700;
+  line-height: 0.86;
+  letter-spacing: -0.05em;
+  font-variant-numeric: lining-nums;
+}
+
+.lavagna h2 {
+  margin-bottom: 6px;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--gesso-tenue);
+}
+
+.lavagna ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lavagna li + li {
+  border-top: 1px solid rgb(243 248 245 / 22%);
+}
+
+.lavagna li button {
+  display: grid;
+  grid-template-columns: 7.4em minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 4px 14px;
+  width: 100%;
+  min-height: 46px;
+  padding: 9px 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lavagna-quando {
+  font-weight: 700;
+  color: var(--evidenziatore);
+}
+
+.lavagna-titolo {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.lavagna li button:hover .lavagna-titolo {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.lavagna-distanza {
+  color: var(--gesso-tenue);
+}
+
+.importa {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 6px;
+}
+
+.zona-file {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 8px;
+  min-height: 150px;
+  padding: 20px;
+  border: 2px dashed var(--docenti);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+/* Il testo copre i quadretti, come un'etichetta incollata sul foglio */
+.zona-file strong,
+.zona-file small {
+  background: var(--foglio);
+  box-shadow: 0 0 0 4px var(--foglio);
+}
+
+.zona-file strong {
+  font-size: 1.3rem;
+  line-height: 1.2;
+  color: var(--link);
+}
+
+.zona-file small {
+  font-size: 0.95rem;
+  color: var(--testo-tenue);
+}
+
+.zona-file:hover,
+.zona-file-attiva {
+  border-style: solid;
+}
+
+.zona-file:focus-within {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+
+/* Durante la lettura l'evidenziatore scorre sul foglio */
+.zona-file-occupata {
+  cursor: progress;
+}
+
+.zona-file-occupata::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 22px;
+  background: var(--evidenziatore);
+  opacity: 0.55;
+  animation: lettura 1.8s ease-in-out infinite alternate;
+}
+
+@keyframes lettura {
+  to {
+    top: calc(100% - 22px);
+  }
+}
+
+.solo-lettori {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0 !important;
+  padding: 0 !important;
+  overflow: hidden;
+  opacity: 0;
+}
+
+.incolla {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.incolla textarea {
+  width: 100%;
 }
 
 /* ---------- Pulsanti e campi ---------- */
 
 .btn {
-  min-height: 42px;
-  padding: 8px 14px;
+  min-height: 44px;
+  padding: 8px 18px;
   border: 1px solid var(--bordo);
-  border-radius: 6px;
-  background: #fff;
+  border-radius: 4px;
+  background: var(--foglio);
   font-weight: 600;
   cursor: pointer;
 }
 
 .btn:hover {
-  background: var(--blu-chiaro);
+  border-color: var(--testo-tenue);
 }
 
 .btn:disabled {
@@ -102,45 +347,60 @@ p {
 }
 
 .btn-primario {
-  border-color: var(--blu);
-  background: var(--blu);
+  border-color: transparent;
+  background: var(--docenti);
   color: #fff;
 }
 
 .btn-primario:hover {
-  background: var(--blu-scuro);
+  border-color: transparent;
+  filter: brightness(0.88);
 }
 
 .btn-pericolo {
-  color: var(--rosso);
+  color: var(--errore);
 }
 
 .btn-testo,
 .collegamenti a {
+  min-height: 36px;
   padding: 6px 0;
   border: 0;
   background: none;
-  color: var(--blu);
+  color: var(--link);
+  font-weight: 600;
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
   text-align: left;
   cursor: pointer;
 }
 
-input:not([type='checkbox']),
+.btn-testo:hover,
+.collegamenti a:hover {
+  text-decoration-thickness: 2px;
+}
+
+input:not([type='checkbox'], [type='radio']),
 select,
 textarea {
-  min-height: 42px;
-  padding: 8px 10px;
+  min-height: 44px;
+  padding: 8px 12px;
   border: 1px solid var(--bordo);
-  border-radius: 6px;
-  background: #fff;
+  border-radius: 4px;
+  background: var(--foglio);
+}
+
+input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--docenti);
 }
 
 .campi {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
-  gap: 12px;
+  gap: 14px;
 }
 
 .campo {
@@ -159,20 +419,24 @@ textarea {
 }
 
 .campo label {
-  font-size: 0.875rem;
   font-weight: 600;
 }
 
 .spunta {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
+  align-items: start;
+  gap: 12px;
+}
+
+.spunta input {
+  flex: none;
+  margin: 3px 0 0;
 }
 
 .azioni {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px;
 }
 
 .azioni .btn-pericolo {
@@ -186,80 +450,20 @@ textarea {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: 6px 14px;
-  border-radius: 6px;
-  background: #e8f4ea;
-  color: #1d5421;
+  padding: 8px 16px;
+  border-radius: 4px;
+  background: var(--ok-sfondo);
+  color: var(--ok);
+  font-weight: 600;
 }
 
 .avviso-errore {
-  background: #fdecea;
-  color: #8c1d18;
+  background: var(--errore-sfondo);
+  color: var(--errore);
 }
 
 .avviso .btn-testo {
   color: inherit;
-}
-
-/* ---------- Importazione ---------- */
-
-.importa {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 12px;
-}
-
-.zona-file {
-  display: grid;
-  gap: 2px;
-  padding: 16px;
-  border: 2px dashed #8fb2d9;
-  border-radius: 8px;
-  background: var(--blu-chiaro);
-  cursor: pointer;
-}
-
-.zona-file strong {
-  color: var(--blu);
-}
-
-.zona-file small {
-  font-size: 0.875rem;
-  color: var(--testo-tenue);
-}
-
-.zona-file:hover,
-.zona-file-attiva {
-  border-color: var(--blu);
-}
-
-.zona-file:focus-within {
-  outline: 3px solid #f2b632;
-  outline-offset: 2px;
-}
-
-.zona-file-occupata {
-  cursor: progress;
-}
-
-.solo-lettori {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  min-height: 0 !important;
-  opacity: 0;
-}
-
-.incolla {
-  grid-column: 1 / -1;
-  display: grid;
-  gap: 8px;
-  justify-items: start;
-}
-
-.incolla textarea {
-  width: 100%;
 }
 
 /* ---------- Verifica dei dati ---------- */
@@ -267,11 +471,12 @@ textarea {
 .riquadro {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
+  gap: 18px;
   justify-items: start;
-  padding: 18px;
-  border: 1px solid var(--bordo);
-  border-radius: 8px;
+  padding: 28px 32px;
+  border-radius: 4px;
+  border-top: 8px solid var(--lavagna);
+  background: var(--foglio);
 }
 
 .riquadro > * {
@@ -284,12 +489,12 @@ textarea {
 
 .riquadro h2,
 .finestra h2 {
-  font-size: 1.2rem;
-  color: var(--blu);
+  font-size: 1.7rem;
+  letter-spacing: -0.01em;
 }
 
 .riquadro h3 {
-  font-size: 1rem;
+  font-size: 1.2rem;
 }
 
 .elenco-impegni,
@@ -301,7 +506,7 @@ textarea {
 }
 
 .elenco-impegni {
-  max-height: 460px;
+  max-height: 520px;
   overflow-y: auto;
 }
 
@@ -312,12 +517,17 @@ textarea {
 .elenco-impegni > li {
   display: grid;
   gap: 8px;
-  padding: 10px 4px;
+  padding: 14px 4px;
   border-top: 1px solid var(--bordo);
 }
 
-.escluso .spunta span {
+.escluso .spunta span,
+.escluso .contesto {
   color: var(--testo-tenue);
+}
+
+.escluso mark {
+  background: none;
 }
 
 .riga-impegno {
@@ -328,9 +538,23 @@ textarea {
 }
 
 .contesto {
-  padding-left: 26px;
-  font-size: 0.875rem;
+  max-width: 80ch;
+  margin-left: 30px;
   color: var(--testo-tenue);
+}
+
+mark {
+  padding: 1px 3px;
+  color: #1b2430;
+  background: linear-gradient(var(--evidenziatore), var(--evidenziatore)) no-repeat 0 0 / 100% 100%;
+  animation: evidenzia 0.7s 0.25s ease-out backwards;
+}
+
+@keyframes evidenzia {
+  from {
+    color: inherit;
+    background-size: 0 100%;
+  }
 }
 
 summary {
@@ -338,15 +562,14 @@ summary {
 }
 
 pre {
-  max-height: 320px;
+  max-height: 340px;
   overflow: auto;
-  margin: 10px 0;
-  padding: 12px;
-  border-radius: 6px;
-  background: #f5f7fa;
+  margin: 12px 0;
+  padding: 16px;
+  border-radius: 4px;
+  background: var(--sfondo);
   font: inherit;
-  font-size: 0.9rem;
-  line-height: 1.5;
+  line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -357,152 +580,327 @@ pre {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  margin-top: 8px;
 }
 
 .schede {
   display: flex;
+  gap: 20px;
   margin-right: auto;
 }
 
 .schede button {
-  min-height: 42px;
-  padding: 8px 14px;
+  min-height: 44px;
+  padding: 0 2px;
   border: 0;
-  border-bottom: 3px solid transparent;
   background: none;
+  font-size: 1.45rem;
   font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--testo-tenue);
   cursor: pointer;
 }
 
+.schede button:hover {
+  color: var(--testo);
+}
+
+/* Riga di evidenziatore sotto la scheda attiva */
 .schede button[aria-current] {
-  border-color: var(--blu);
-  color: var(--blu);
+  font-weight: 700;
+  color: var(--testo);
+  background: linear-gradient(var(--evidenziatore), var(--evidenziatore)) no-repeat 0 34px / 100% 6px;
+}
+
+.filtro {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--bordo);
+  border-radius: 4px;
+  background: var(--foglio);
+  overflow: hidden;
+}
+
+.filtro label {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 0 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.filtro label + label {
+  border-left: 1px solid var(--bordo);
+}
+
+/* Il pallino fa anche da legenda per i colori del calendario */
+.filtro label::before {
+  content: '';
+  width: 11px;
+  height: 11px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--colore);
+}
+
+.filtro label:has(:checked) {
+  background: var(--lavagna);
+  color: var(--gesso);
+}
+
+.filtro label:has(:checked)::before {
+  box-shadow: 0 0 0 2px var(--gesso);
+}
+
+.filtro label:has(:focus-visible) {
+  box-shadow: inset 0 0 0 3px var(--evidenziatore);
+}
+
+.filtro-tutti,
+.etichetta-tutti {
+  --colore: var(--tutti);
+}
+
+.filtro-docenti,
+.etichetta-docenti {
+  --colore: var(--docenti);
+}
+
+.filtro-studenti,
+.etichetta-studenti {
+  --colore: var(--studenti);
 }
 
 /* ---------- Archivio circolari ---------- */
 
 .vuoto {
-  padding: 40px 16px;
+  padding: 72px 24px;
+  border: 1px solid var(--bordo);
   text-align: center;
-  color: var(--testo-tenue);
+  font-size: 1.15rem;
 }
 
-.circolari > li {
-  border-bottom: 1px solid var(--bordo);
+.circolari {
+  border-radius: 4px;
+  background: var(--foglio);
+}
+
+.circolari > li + li {
+  border-top: 1px solid var(--bordo);
+}
+
+.circolari details {
+  padding: 0 24px;
 }
 
 .circolari summary {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 12px;
-  padding: 14px 4px;
+  gap: 4px 16px;
+  padding: 16px 0;
 }
 
 .circolari details[open] {
-  padding-bottom: 14px;
+  padding-bottom: 20px;
 }
 
 .circolare-titolo {
   flex: 1 1 260px;
+  font-size: 1.15rem;
   font-weight: 600;
 }
 
 .etichetta {
-  min-width: 76px;
-  padding: 2px 8px;
-  border-radius: 4px;
-  background: #b93815;
+  min-width: 84px;
+  padding: 2px 10px;
+  border-radius: 2px;
+  background: var(--colore);
   color: #fff;
-  font-size: 0.8rem;
+  font-size: 0.95rem;
   font-weight: 600;
   text-align: center;
-}
-
-.etichetta-docenti {
-  background: #004a99;
-}
-
-.etichetta-studenti {
-  background: #2e7d32;
 }
 
 /* ---------- Finestra impegno ---------- */
 
 .finestra {
-  width: min(520px, calc(100vw - 24px));
-  padding: 20px;
+  width: min(560px, calc(100vw - 24px));
+  padding: 26px 28px;
   border: 0;
-  border-radius: 10px;
+  border-top: 8px solid var(--lavagna);
+  border-radius: 4px;
+  background: var(--foglio);
   color: inherit;
 }
 
 .finestra::backdrop {
-  background: rgb(0 20 45 / 50%);
+  background: rgb(10 28 24 / 62%);
 }
 
 .finestra form {
   display: grid;
-  gap: 16px;
+  gap: 18px;
 }
 
 .collegamenti {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 20px;
+  gap: 4px 24px;
 }
 
-/* ---------- Colori del calendario ---------- */
+/* ---------- Calendario ---------- */
 
-main {
-  --fc-classic-button: var(--blu);
-  --fc-classic-button-border: var(--blu);
-  --fc-classic-button-strong: var(--blu-scuro);
-  --fc-classic-button-strong-border: var(--blu-scuro);
-  --fc-classic-primary: var(--blu);
-  --fc-classic-today: #f2b6322e;
+.foglio-calendario {
+  padding: 20px;
+  border-radius: 4px;
+  background: var(--foglio);
+
+  --fc-classic-button: var(--foglio);
+  --fc-classic-button-foreground: var(--testo);
+  --fc-classic-button-border: var(--bordo);
+  --fc-classic-button-strong: var(--sfondo);
+  --fc-classic-button-strong-border: var(--bordo);
+  --fc-classic-primary: var(--docenti);
+  --fc-classic-background: var(--foglio);
+  --fc-classic-foreground: var(--testo);
+  --fc-classic-muted-foreground: var(--testo-tenue);
+  --fc-classic-faint-foreground: var(--testo-tenue);
+  --fc-classic-border: var(--quadretti);
+  --fc-classic-strong-border: var(--bordo);
+  --fc-classic-today: color-mix(in srgb, var(--evidenziatore) 30%, transparent);
+  --fc-classic-now: var(--tutti);
+}
+
+.foglio-calendario [role='heading'] {
+  font-size: 1.9rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.foglio-calendario [role='heading']::first-letter {
+  text-transform: uppercase;
+}
+
+.foglio-calendario .btn-calendario {
+  min-height: 40px;
+  border: 1px solid var(--bordo);
+  font-weight: 600;
+}
+
+.foglio-calendario .btn-calendario + .btn-calendario {
+  margin-left: -1px;
+}
+
+.foglio-calendario .btn-calendario[aria-selected='true'] {
+  background: var(--evidenziatore);
+  color: #1b2430;
+}
+
+/* Titoli su più righe, invece che tagliati */
+.evento {
+  display: inline-block;
+  padding: 1px 2px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+
+@media (max-width: 860px) {
+  .apertura {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 640px) {
   .pagina {
-    padding: 12px;
+    padding: 14px 14px 40px;
+    gap: 16px;
   }
 
   .testata h1 {
-    font-size: 1.25rem;
+    font-size: 1.35rem;
   }
 
-  .importa {
-    grid-template-columns: 1fr;
-  }
-
-  .barra input[type='search'] {
-    order: 1;
+  .testata-azioni {
     flex: 1 1 100%;
   }
 
-  .barra select {
-    order: 1;
+  .testata-azioni .btn {
     flex: 1;
   }
 
-  .barra .btn {
-    order: 1;
+  .lavagna {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 18px;
+  }
+
+  .lavagna-oggi {
+    display: flex;
+    align-items: end;
+    gap: 14px;
+  }
+
+  .lavagna-numero {
+    font-size: 5.5rem;
+  }
+
+  .lavagna li button {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .lavagna-titolo {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .riquadro {
+    padding: 20px 16px;
+  }
+
+  .contesto {
+    margin-left: 0;
   }
 
   .schede {
     flex: 1 1 100%;
   }
 
-  .schede button {
+  .barra input[type='search'] {
+    flex: 1 1 100%;
+  }
+
+  .filtro,
+  .barra > .btn {
+    flex: 1 1 100%;
+  }
+
+  .filtro label {
     flex: 1;
+    justify-content: center;
+    padding: 0 8px;
+  }
+
+  .circolari details {
+    padding: 0 14px;
+  }
+
+  .foglio-calendario {
+    padding: 12px;
+  }
+
+  .foglio-calendario [role='heading'] {
+    font-size: 1.4rem;
   }
 }
 
-/* Titoli su più righe, invece che tagliati */
-.evento {
-  white-space: normal;
-  overflow-wrap: anywhere;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+  }
 }

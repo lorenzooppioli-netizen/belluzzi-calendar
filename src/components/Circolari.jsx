@@ -16,7 +16,7 @@ function apriFile(file) {
 export default function Circolari({ circolari, eventi, aperta, onApri, onImpegno, onElimina, filtrate }) {
   if (circolari.length === 0) {
     return (
-      <p className="vuoto">
+      <p className="vuoto quadretti">
         {filtrate
           ? 'Nessuna circolare corrisponde alla ricerca.'
           : 'L’archivio è vuoto. Importa una circolare: la ritrovi qui con il file originale e i suoi impegni.'}

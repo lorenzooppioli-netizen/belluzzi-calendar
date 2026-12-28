@@ -5,6 +5,22 @@ import { useState } from 'react';
 import CampiImpegno, { SceltaDestinatari } from './CampiImpegno.jsx';
 import { dataLocale, descriviQuando } from '../utils/date.js';
 
+// Frase della circolare con la data passata a evidenziatore, per controllare a colpo d'occhio
+function Contesto({ contesto, evidenza }) {
+  const [prima, ...dopo] = evidenza ? contesto.split(evidenza) : [contesto];
+  return (
+    <p className="contesto">
+      {prima}
+      {dopo.length > 0 && (
+        <>
+          <mark>{evidenza}</mark>
+          {dopo.join(evidenza)}
+        </>
+      )}
+    </p>
+  );
+}
+
 export default function Verifica({ analisi, onSalva, onAnnulla }) {
   const [bozza, setBozza] = useState(() => ({
     ...analisi,
@@ -80,7 +96,7 @@ export default function Verifica({ analisi, onSalva, onAnnulla }) {
                 {aperto === imp.id ? 'Chiudi' : 'Modifica'}
               </button>
             </div>
-            {imp.contesto && <p className="contesto">Dal testo: “{imp.contesto}”</p>}
+            {imp.contesto && <Contesto {...imp} />}
             {aperto === imp.id && (
               <CampiImpegno impegno={imp} senzaDestinatari onChange={(m) => cambiaImpegno(imp.id, m)} />
             )}

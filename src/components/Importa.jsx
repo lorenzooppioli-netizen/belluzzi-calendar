@@ -27,7 +27,7 @@ export default function Importa({ messaggio, onFile, onTesto }) {
   return (
     <section className="importa" aria-label="Importa circolare o mail">
       <label
-        className={`zona-file ${trascinamento ? 'zona-file-attiva' : ''} ${occupato ? 'zona-file-occupata' : ''}`}
+        className={`zona-file quadretti ${trascinamento ? 'zona-file-attiva' : ''} ${occupato ? 'zona-file-occupata' : ''}`}
         onDragOver={(e) => {
           e.preventDefault();
           setTrascinamento(true);
@@ -49,11 +49,13 @@ export default function Importa({ messaggio, onFile, onTesto }) {
         <span role="status">
           <strong>{messaggio || 'Importa una circolare o una mail'}</strong>
         </span>
-        <small>PDF, Word (.docx), foto PNG o JPG, mail .eml, calendario .ics</small>
+        <small>
+          {occupato ? 'Resta tutto su questo dispositivo.' : 'Trascinala qui o scegli il file: PDF, Word, foto, mail .eml, .ics'}
+        </small>
       </label>
 
-      <button type="button" className="btn" aria-expanded={mailAperta} onClick={() => setMailAperta(!mailAperta)}>
-        Incolla testo mail
+      <button type="button" className="btn-testo" aria-expanded={mailAperta} onClick={() => setMailAperta(!mailAperta)}>
+        Oppure incolla il testo di una mail
       </button>
 
       {mailAperta && (

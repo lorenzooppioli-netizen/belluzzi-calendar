@@ -293,6 +293,8 @@ function creaImpegni(testo, date, titolo, target) {
       title: scadenza ? `Scadenza: ${titolo}` : titolo,
       target,
       location: scadenza ? '' : trovaLuogo(dopo) || trovaLuogo(prima),
+      // Data così come è scritta nel testo, da evidenziare nella frase
+      evidenza: testo.slice(d.inizioTesto, d.fineTesto).replace(/\s+/g, ' '),
       // Frase da mostrare a chi controlla, per capire da dove viene la data
       contesto: ritaglia(testo, Math.max(finePrecedente, d.inizioTesto - 60), Math.min(inizioSeguente, d.fineTesto + 80))
     };
