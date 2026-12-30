@@ -6,6 +6,8 @@ const FUSO = 'Europe/Rome';
 
 const compatta = (data) => data.replace(/[-:]/g, '');
 const proteggi = (testo) => testo.replace(/[\\;,]/g, '\\$&').replace(/\r?\n/g, '\\n');
+// Con l'ora UTC il file vale per ogni programma, senza dover descrivere il fuso (Outlook lo pretende)
+const inUtc = (data) => `${new Date(data).toISOString().slice(0, 16).replace(/[-:]/g, '')}00Z`;
 const libera = (testo) => testo.replace(/\\n/gi, '\n').replace(/\\([\\;,])/g, '$1');
 
 // Lo standard vuole righe di al massimo 75 byte: le altre vanno spezzate
@@ -28,7 +30,7 @@ function spezza(riga) {
 
 export function creaIcs(eventi, adesso = new Date()) {
   const timbro = `${adesso.toISOString().slice(0, 19).replace(/[-:]/g, '')}Z`;
-  const righe = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Belluzzi Calendar//IT', 'CALSCALE:GREGORIAN'];
+  const righe = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Belluzzi Calendar//IT', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
 
   for (const ev of eventi) {
     righe.push('BEGIN:VEVENT', `UID:${ev.id}@belluzzi-calendar`, `DTSTAMP:${timbro}`);
@@ -39,7 +41,7 @@ export function creaIcs(eventi, adesso = new Date()) {
         `DTEND;VALUE=DATE:${compatta(aggiungiGiorni(ev.end || ev.start, 1))}`
       );
     } else {
-      righe.push(`DTSTART;TZID=${FUSO}:${compatta(ev.start)}00`, `DTEND;TZID=${FUSO}:${compatta(ev.end)}00`);
+      righe.push(`DTSTART:${inUtc(ev.start)}`, `DTEND:${inUtc(ev.end)}`);
     }
     righe.push(`SUMMARY:${proteggi(ev.title)}`, `CATEGORIES:${ev.extendedProps.target}`);
     if (ev.extendedProps.location) righe.push(`LOCATION:${proteggi(ev.extendedProps.location)}`);
@@ -106,4 +108,28 @@ export function linkGoogleCalendar(ev) {
     location: ev.extendedProps.location ?? ''
   });
   return `https://calendar.google.com/calendar/render?${parametri}`;
+}
+
+// Lo stesso per Outlook sul web: l'impegno compare poi anche in Outlook sul PC con lo stesso account
+export function linkOutlook(ev) {
+  const parametri = new URLSearchParams({
+    path: '/calendar/action/compose',
+    rru: 'addevent',
+    subject: ev.title,
+    startdt: ev.allDay ? ev.start : new Date(ev.start).toISOString(),
+    enddt: ev.allDay ? aggiungiGiorni(ev.end || ev.start, 1) : new Date(ev.end).toISOString(),
+    allday: String(ev.allDay),
+    location: ev.extendedProps.location ?? ''
+  });
+  // Outlook non accetta il "+" al posto dello spazio
+  return `https://outlook.live.com/calendar/0/deeplink/compose?${parametri.toString().replaceAll('+', '%20')}`;
+}
+
+export function scaricaIcs(eventi) {
+  const url = URL.createObjectURL(new Blob([creaIcs(eventi)], { type: 'text/calendar' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'impegni-belluzzi.ics';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

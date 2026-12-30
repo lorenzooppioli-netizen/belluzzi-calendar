@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import CampiImpegno from './CampiImpegno.jsx';
-import { linkGoogleCalendar } from '../utils/ics.js';
+import { linkGoogleCalendar, linkOutlook } from '../utils/ics.js';
 
-export default function FinestraImpegno({ impegno, nuovo, onSalva, onElimina, onApriCircolare, onChiudi }) {
+export default function FinestraImpegno({ impegno, nuovo, onSalva, onElimina, onCalendario, nomeCalendario, onApriCircolare, onChiudi }) {
   const finestra = useRef(null);
   const [form, setForm] = useState(() => ({
     title: impegno.title,
@@ -44,6 +44,12 @@ export default function FinestraImpegno({ impegno, nuovo, onSalva, onElimina, on
             <a href={linkGoogleCalendar(impegno)} target="_blank" rel="noreferrer">
               Aggiungi a Google Calendar
             </a>
+            <a href={linkOutlook(impegno)} target="_blank" rel="noreferrer">
+              Aggiungi a Outlook
+            </a>
+            <button type="button" className="btn-testo" onClick={onCalendario}>
+              Invia al {nomeCalendario}
+            </button>
           </div>
         )}
 

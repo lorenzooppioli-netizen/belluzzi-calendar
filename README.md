@@ -10,7 +10,7 @@ Sito: https://belluzzi-calendar.vercel.app
 - Trova numero, oggetto, destinatari, date, orari, luogo e scadenze. Una circolare con più date produce più impegni.
 - Mostra i dati trovati, con la frase da cui vengono, e li salva solo dopo la conferma.
 - Archivia le circolari con il file originale, con ricerca nel testo.
-- Esporta gli impegni in `.ics` (Google Calendar, Outlook, Apple) e apre il singolo impegno in Google Calendar.
+- Invia gli impegni al calendario del PC o del telefono con un file `.ics`, che si apre e si conferma. Il browser non può scrivere da solo nel calendario del sistema. Per il singolo impegno ci sono anche i collegamenti a Google Calendar e Outlook.
 - Si installa su telefono e computer e funziona senza rete. Su Android compare nel menu "Condividi", per esempio da Gmail.
 
 ## Niente AI

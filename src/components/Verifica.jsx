@@ -21,11 +21,12 @@ function Contesto({ contesto, evidenza }) {
   );
 }
 
-export default function Verifica({ analisi, onSalva, onAnnulla }) {
+export default function Verifica({ analisi, nomeCalendario, calendarioIniziale, onSalva, onAnnulla }) {
   const [bozza, setBozza] = useState(() => ({
     ...analisi,
     impegni: analisi.impegni.map((e) => ({ ...e, id: crypto.randomUUID() }))
   }));
+  const [ancheCalendario, setAncheCalendario] = useState(calendarioIniziale);
   const [aperto, setAperto] = useState(null);
 
   const cambia = (modifiche) => setBozza((b) => ({ ...b, ...modifiche }));
@@ -44,7 +45,7 @@ export default function Verifica({ analisi, onSalva, onAnnulla }) {
 
   const salva = (e) => {
     e.preventDefault();
-    onSalva({ ...bozza, impegni: scelti.map((imp) => ({ ...imp, target: bozza.target })) });
+    onSalva({ ...bozza, impegni: scelti.map((imp) => ({ ...imp, target: bozza.target })) }, ancheCalendario);
   };
 
   return (
@@ -111,6 +112,13 @@ export default function Verifica({ analisi, onSalva, onAnnulla }) {
         <summary>Testo letto dal documento</summary>
         <pre>{bozza.testo}</pre>
       </details>
+
+      {scelti.length > 0 && (
+        <label className="spunta">
+          <input type="checkbox" checked={ancheCalendario} onChange={(e) => setAncheCalendario(e.target.checked)} />
+          Dopo il salvataggio invia gli impegni anche al {nomeCalendario}
+        </label>
+      )}
 
       <div className="azioni">
         <button className="btn btn-primario">
