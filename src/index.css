@@ -446,6 +446,10 @@ input[type='checkbox'] {
 /* ---------- Avvisi ---------- */
 
 .avviso {
+  /* Resta visibile anche se la pagina è scorsa verso il basso */
+  position: sticky;
+  top: 10px;
+  z-index: 10;
   display: flex;
   justify-content: space-between;
   align-items: center;

@@ -8,9 +8,16 @@ import Verifica from './components/Verifica.jsx';
 import { eliminaCircolare, leggiCircolari, salvaCircolare } from './utils/archivio.js';
 import { analizzaCircolare } from './utils/circularParser.js';
 import { dataLocale } from './utils/date.js';
-import { creaIcs } from './utils/ics.js';
+import { scaricaIcs } from './utils/ics.js';
 
 const CHIAVE_EVENTI = 'belluzzi_events';
+const CHIAVE_CALENDARIO = 'belluzzi_calendario_pc';
+
+const SU_TELEFONO = window.matchMedia('(pointer: coarse)').matches;
+const NOME_CALENDARIO = SU_TELEFONO ? 'calendario del telefono' : 'calendario del PC';
+const ISTRUZIONI = SU_TELEFONO
+  ? 'Apri il file impegni-belluzzi.ics dai download e conferma.'
+  : 'Apri impegni-belluzzi.ics dai download e conferma. Se Outlook non lo apre, trascina il file nella finestra del suo calendario.';
 
 function leggiEventiSalvati() {
   try {
@@ -18,6 +25,23 @@ function leggiEventiSalvati() {
     return Array.isArray(salvati) ? salvati : [];
   } catch {
     return [];
+  }
+}
+
+// La preferenza è un di più: se il browser blocca localStorage si va avanti senza
+function preferisceCalendario() {
+  try {
+    return localStorage.getItem(CHIAVE_CALENDARIO) === 'si';
+  } catch {
+    return false;
+  }
+}
+
+function ricordaCalendario(attivo) {
+  try {
+    localStorage.setItem(CHIAVE_CALENDARIO, attivo ? 'si' : 'no');
+  } catch {
+    // niente da fare
   }
 }
 
@@ -90,7 +114,7 @@ export default function App() {
     }
   };
 
-  const salvaAnalisi = async (dati) => {
+  const salvaAnalisi = async (dati, ancheCalendario) => {
     const circolare = {
       id: crypto.randomUUID(),
       numero: dati.numero.trim(),
@@ -111,24 +135,24 @@ export default function App() {
     navigator.storage?.persist?.();
 
     setCircolari((prec) => [...prec, circolare]);
-    aggiornaEventi([
-      ...eventi,
-      ...dati.impegni.map((e) => ({
-        id: e.id,
-        title: e.title.trim(),
-        start: e.start,
-        end: e.end,
-        allDay: e.allDay,
-        extendedProps: { target: e.target, location: e.location.trim(), circolareId: circolare.id }
-      }))
-    ]);
+    const nuovi = dati.impegni.map((e) => ({
+      id: e.id,
+      title: e.title.trim(),
+      start: e.start,
+      end: e.end,
+      allDay: e.allDay,
+      extendedProps: { target: e.target, location: e.location.trim(), circolareId: circolare.id }
+    }));
+    aggiornaEventi([...eventi, ...nuovi]);
     setAnalisi(null);
+    ricordaCalendario(ancheCalendario);
     if (dati.impegni.length) setGiorno(dati.impegni.map((e) => e.start).sort()[0].slice(0, 10));
     setAvviso({
       testo: dati.impegni.length
         ? `Circolare archiviata, ${dati.impegni.length === 1 ? '1 impegno aggiunto' : `${dati.impegni.length} impegni aggiunti`} al calendario.`
         : 'Circolare archiviata.'
     });
+    if (ancheCalendario && nuovi.length) mandaAlCalendario(nuovi);
   };
 
   // ---------- Avvio ----------
@@ -222,13 +246,10 @@ export default function App() {
     .filter((c) => visibile(c.target, c.oggetto, c.testo, c.numero && `n. ${c.numero}`))
     .sort((a, b) => b.data.localeCompare(a.data));
 
-  const esporta = () => {
-    const url = URL.createObjectURL(new Blob([creaIcs(eventiVisibili)], { type: 'text/calendar' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'impegni-belluzzi.ics';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  // Il browser non può scrivere da solo nel calendario del sistema: prepara un file che il calendario importa
+  const mandaAlCalendario = (daMandare) => {
+    scaricaIcs(daMandare);
+    setAvviso({ testo: `${daMandare.length === 1 ? 'Impegno scaricato' : `${daMandare.length} impegni scaricati`}. ${ISTRUZIONI}` });
   };
 
   return (
@@ -268,7 +289,12 @@ export default function App() {
       )}
 
       {analisi ? (
-        <Verifica key={analisi.chiave} analisi={analisi} onSalva={salvaAnalisi} onAnnulla={() => setAnalisi(null)} />
+        <Verifica
+          key={analisi.chiave}
+          analisi={analisi}
+          nomeCalendario={NOME_CALENDARIO}
+          calendarioIniziale={preferisceCalendario()}
+          onSalva={salvaAnalisi} onAnnulla={() => setAnalisi(null)} />
       ) : (
         <div className="apertura">
           <Lavagna
@@ -317,10 +343,10 @@ export default function App() {
             type="button"
             className="btn"
             disabled={eventiVisibili.length === 0}
-            title="Scarica gli impegni visibili in un file per Google Calendar, Outlook o Apple"
-            onClick={esporta}
+            title="Scarica gli impegni visibili in un file per Outlook, Google Calendar o Apple"
+            onClick={() => mandaAlCalendario(eventiVisibili)}
           >
-            Esporta .ics
+            Invia al {NOME_CALENDARIO}
           </button>
         )}
       </div>
@@ -342,6 +368,8 @@ export default function App() {
             onApri={(aperta, id) => setCircolareAperta((prec) => aperta ?? (prec === id ? null : prec))}
             onImpegno={(impegno) => setInModifica({ impegno })}
             onElimina={rimuoviCircolare}
+            nomeCalendario={NOME_CALENDARIO}
+            onCalendario={mandaAlCalendario}
           />
         )}
       </main>
@@ -353,6 +381,11 @@ export default function App() {
           nuovo={inModifica.nuovo}
           onSalva={salvaImpegno}
           onElimina={eliminaImpegno}
+          nomeCalendario={NOME_CALENDARIO}
+          onCalendario={() => {
+            mandaAlCalendario([inModifica.impegno]);
+            setInModifica(null);
+          }}
           onApriCircolare={
             circolari.some((c) => c.id === inModifica.impegno.extendedProps?.circolareId)
               ? () => apriCircolareDi(inModifica.impegno)

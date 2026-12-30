@@ -13,7 +13,7 @@ function apriFile(file) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-export default function Circolari({ circolari, eventi, aperta, onApri, onImpegno, onElimina, filtrate }) {
+export default function Circolari({ circolari, eventi, aperta, onApri, onImpegno, onElimina, onCalendario, nomeCalendario, filtrate }) {
   if (circolari.length === 0) {
     return (
       <p className="vuoto quadretti">
@@ -57,6 +57,11 @@ export default function Circolari({ circolari, eventi, aperta, onApri, onImpegno
                 {c.file && (
                   <button type="button" className="btn" onClick={() => apriFile(c.file)}>
                     Apri il file originale
+                  </button>
+                )}
+                {impegni.length > 0 && (
+                  <button type="button" className="btn" onClick={() => onCalendario(impegni)}>
+                    Invia al {nomeCalendario}
                   </button>
                 )}
                 <button type="button" className="btn btn-pericolo" onClick={() => onElimina(c, impegni.length)}>
